@@ -1,0 +1,17 @@
+{
+  "name": "fieldservice-video-room",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --experimental-strip-types src/fieldservice_server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types src/fieldservice_workflow.test.ts"
+  },
+  "dependencies": {
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.1",
+    "typescript": "^5.7.2"
+  }
+}

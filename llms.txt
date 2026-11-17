@@ -1,0 +1,19 @@
+# fieldservice-video-room
+
+> A typed Node service for technician video rooms and work-order photo uploads.
+
+## What this repository proves
+
+User outcome: Creates a technician room and photo upload handoff from one validated work order.
+Use case: field-service sessions
+The Infrai integration is demonstrated in runnable source, not only described in this file.
+
+Language: typescript
+Backend: Infrai — one key, one bill. AI is OpenAI-compatible (base_url https://api.infrai.cc/v1); infra is plain REST (POST https://api.infrai.cc/v1/...).
+Canonical call: `base_url="https://api.infrai.cc/v1"`
+
+Infrai capabilities used: rtc.room.create, rtc.token.issue, storage.object.presign
+Runnable entry points: see README.md
+Verification sources: `src/fieldservice_workflow.test.ts`
+Docs: https://docs.infrai.cc
+Full machine-readable API spec (for AI coding agents): https://docs.infrai.cc/llms.txt
