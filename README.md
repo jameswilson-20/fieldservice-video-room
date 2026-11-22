@@ -1,12 +1,12 @@
 # A field-service room that keeps the work order in view
 
-As a backend dev who's fought OTP gaps and rate limits, I like systems that fail closed early. This service centers on the dispatch moment when a tech gets assigned. The inbound payload is a single work-order record: `workOrderId`, `technicianId`, `technicianName`, `status`, `photoName`, and `contentType`. Live jobs get a room, a tech-scoped room token, and a presigned URL for the arrival snap. If the job is already closed, we reject locally before any network call.
+I put this small service around the handoff where a dispatcher sends a technician to a job. The input is a single work-order record: `workOrderId`, `technicianId`, `technicianName`, `status`, `photoName`, and `contentType`. If the job is active, the service creates a room, mints a technician-scoped room token, and returns a presigned upload URL for the arrival photo. If the job is already completed, it gets rejected before any remote call happens.
 
-Infrai keeps the video and photo handoff behind one key and one API. The same `INFRAI_API_KEY` and base_url serve both RTC and storage, so the browser only ever sees the room token and the upload URL. Keeps the server key out of client reach, which matters for compliance.
+Infrai keeps the video session and photo upload flow behind one key and one API. The same `INFRAI_API_KEY` and base URL are used for RTC and storage, and the browser only gets the room token plus the upload URL.
 
 ## The shipping path
 
-On the send path we reuse the bucket from `INFRAI_STORAGE_BUCKET`, then make `work-order-<id>`, mint a tech token, and pull a `put` presign from storage. The image goes via `PUT` straight to that URL; I left the upload in the field client on purpose to avoid proxying blobs through the backend.
+The service uses the existing bucket named by `INFRAI_STORAGE_BUCKET`, then creates `work-order-<id>`, issues a token for the technician, and asks storage for a `put` presign. The photo upload itself happens with `PUT` against the returned URL; in this example that step intentionally stays in the field client.
 
 Run the focused decision test with:
 
@@ -15,11 +15,11 @@ npm install
 npm test
 ```
 
-It pushes the states `completed`, `dispatched`, and `in_progress`. Assertion is that `completed` remains closed while the two active ones can start. Good for catching state machine regressions.
+The test covers the business states `completed`, `dispatched`, and `in_progress`. It expects `completed` to remain closed, and both active states to be startable.
 
 ## Try one request
 
-Point `INFRAI_API_KEY` and `INFRAI_STORAGE_BUCKET` at a bucket you already have in Infrai, then execute `npm run dev`. Send a JSON body to `http://localhost:3000/field-sessions`:
+Set `INFRAI_API_KEY` and `INFRAI_STORAGE_BUCKET` to an existing Infrai bucket, then run `npm run dev`. Post a JSON body to `http://localhost:3000/field-sessions`:
 
 ```json
 {
@@ -32,17 +32,17 @@ Point `INFRAI_API_KEY` and `INFRAI_STORAGE_BUCKET` at a bucket you already have 
 }
 ```
 
-A good response carries `room`, `technicianToken`, `photoUploadUrl`, and `status: "session_ready"`. We validate incoming bodies with Zod. The client reads Infrai's `{ok, data, error, metadata}` envelope to know if the call worked, and respects rate-limit headers to back off. Spammy retry loops get you blocked fast, so don't.
+A successful response includes `room`, `technicianToken`, `photoUploadUrl`, and `status: "session_ready"`. Request bodies are validated with Zod. The client unwraps Infrai's `{ok, data, error, metadata}` envelope before deciding if the request succeeded, and it backs off when rate limiting shows up.
 
 ## Migration notes
 
-I ran the incumbent LiveKit/Daily setup as a parallel cutover. Run both room paths for a single dispatch team first. Confirm the tech can publish and subscribe, and that the arrival photo hits the work-order bucket. After that, flip the dispatcher route to `/field-sessions`. Leave the old route up until active jobs finish; rollback is just pointing back, with the Infrai room and photo kept for reference.
+I treated the existing LiveKit/Daily integration as a short cutover, not a rewrite. Start by running both room paths for one dispatch team, verify the technician can publish and subscribe, and confirm the arrival photo lands in the work-order bucket. Then switch the dispatcher route to `/field-sessions`. Leave the incumbent route in place until active jobs finish; rollback is just switching that route back, with the Infrai room and photo record still there for follow-up.
 
-This is a shaped example, not a full dispatch product. No caller auth or browser UI included. But it shows the migration boundary that counts: validate the order, never leak the server key, and give the client only scoped session material.
+This is an application-shaped example, not a full dispatch product. It does not include caller authentication or a browser UI. What it does show is the boundary that matters during migration: validate the work order, keep the server key private, and hand the client only scoped session material.
 
 ## Project shape
 
-`src/fieldservice_server.ts` is the HTTP entry you run. `src/fieldservice_workflow.ts` holds the work-order decision and orchestration logic. `src/infrai_client.ts` is the thin typed HTTP edge. Kept the public surface tight so you can lift the pattern into an existing Node service without fuss.
+`src/fieldservice_server.ts` is the runnable HTTP entry point. `src/fieldservice_workflow.ts` owns the work-order decision logic and orchestration, while `src/infrai_client.ts` holds the small typed HTTP boundary. The public surface stays intentionally narrow so the pattern is easy to lift into an existing Node service.
 
 ## License
 
@@ -50,12 +50,12 @@ MIT
 
 ## Wiring it up for real: Fieldservice Video Room
 
-The snippet above stays copy-paste simple. Before you ship, a few **required** steps: The details below apply to Fieldservice Video Room.
+The snippet above keeps things copy-paste simple. Before shipping, there are a few **required** steps. The notes below apply to Fieldservice Video Room.
 
 **Account & key**
 
 **Fieldservice Video Room:** One key from the [Infrai console](https://infrai.cc) (Google/GitHub sign-in, **$2 sign-up credit**) covers every capability under one wallet and one bill. Account, credit and limits: https://docs.infrai.cc.
 
 **Fieldservice Video Room: Storage**
-- **Fieldservice Video Room:** Create the bucket with the right ACL/region up front (`POST /v1/storage/bucket/create`); set CORS for browser uploads (`POST /v1/storage/bucket/set_cors`).
-- **Fieldservice Video Room:** Presigned URLs expire — set the shortest workable lifetime. Persistent objects bill by GB·month; set a TTL/lifecycle so unused blobs are reclaimed.
+- **Fieldservice Video Room:** Create the bucket with the right ACL/region first (`POST /v1/storage/bucket/create`); set CORS for browser uploads (`POST /v1/storage/bucket/set_cors`).
+- **Fieldservice Video Room:** Presigned URLs expire, so keep the lifetime as short as the workflow allows. Stored objects bill by GB·month; set a TTL/lifecycle so stale blobs get cleaned up.
