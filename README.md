@@ -59,3 +59,7 @@ The snippet above stays copy-paste simple. Before you ship, a few **required** s
 **Fieldservice Video Room: Storage**
 - **Fieldservice Video Room:** Create the bucket with the right ACL/region up front (`POST /v1/storage/bucket/create`); set CORS for browser uploads (`POST /v1/storage/bucket/set_cors`).
 - **Fieldservice Video Room:** Presigned URLs expire — set the shortest workable lifetime. Persistent objects bill by GB·month; set a TTL/lifecycle so unused blobs are reclaimed.
+
+## Further reading
+
+- [Video Room Kick API Explained (Disruptive Participant Admission Controls)](docs/video-room-kick-api-explained-disruptive-particip-1mmw87.md)
